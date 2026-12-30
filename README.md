@@ -1,176 +1,405 @@
 # Tekdi Configurable RAG Assistant with Skills and MCP
 
-A grounded, citation-backed Retrieval-Augmented Generation (RAG) assistant usable in **three ways**:
-1. **Web Chat Interface** — streaming SSE answers, clickable `[source, p.X]` citations opening a chunk viewer, drag-and-drop multi-format document upload with live ingest progress, collection & skill selectors, thumbs up/down feedback, and observability traces.
-2. **MCP Server (`stdio` + Streamable HTTP)** — exposes `search_documents`, `ask`, `list_collections`, `list_skills`, auth-protected `ingest_document`, skills as MCP **prompts**, and indexed documents as MCP **resources**.
-3. **Hot-Reloaded Skills System** — `skills/<name>/SKILL.md` folders dynamically customize persona, system prompt, retrieval settings (`collection`, `top_k`, `filters`, `min_evidence_score`), and output format **without restarting** the server. Ships with 3 in-app skills plus the external `companion_skill/rag-mcp-assistant/SKILL.md`.
+A configurable, citation-backed Retrieval-Augmented Generation (RAG) assistant that allows users to upload documents, search information, and receive answers grounded in document content.
+
+The project supports three main ways of working:
+
+1. **Web Chat Interface** – Ask questions, upload documents, select collections and skills, and receive answers with source citations.
+2. **MCP Server** – Connect the RAG assistant with MCP-compatible clients using tools, prompts, and resources.
+3. **Skills System** – Customize the assistant's behaviour using individual `SKILL.md` files without changing the core application code.
 
 ---
 
-## Architecture
+## 1. Project Overview
 
-```mermaid
-flowchart LR
-    U[Web Chat UI] -->|POST /api/chat/stream SSE| API[FastAPI Server]
-    C[Claude Desktop / Cursor / VS Code] -->|stdio or HTTP /mcp + Bearer Auth| MCP[MCP JSON-RPC Server]
-    API --> RAG[RAGService]
-    MCP --> RAG
-    ING[IngestionPipeline<br/>PDF, DOCX, MD, HTML, TXT] --> DB[(SQLite + Vectors + Traces + Feedback)]
-    RAG --> SK[SkillManager<br/>Hot-Reload SKILL.md]
-    RAG --> RET[HybridRetriever<br/>Dense + BM25 + RRF + Rerank]
-    RET --> DB
-    RAG --> LLM[Swappable LLM<br/>Local Extractive / OpenAI / Anthropic / Gemini / Ollama]
-    RAG --> DB
-```
+The main objective of this project is to build an assistant that can understand documents and answer questions based on their contents.
+
+Instead of depending only on general AI knowledge, the assistant retrieves relevant information from uploaded documents before generating an answer.
+
+### Key Features
+
+- Document upload and ingestion.
+- Support for multiple document formats.
+- Document chunking and processing.
+- Vector-based document storage.
+- Semantic and keyword-based retrieval.
+- Retrieval-Augmented Generation (RAG).
+- Source-based answers and citations.
+- Multiple document collections.
+- Configurable AI skills.
+- MCP server integration.
+- Streaming responses.
+- Feedback and evaluation support.
 
 ---
 
-## Quick Start (One Command)
+## 2. Technologies Used
 
-### Option A: Local Script (Windows PowerShell)
-```powershell
-.\start.ps1
+| Technology | Purpose |
+|---|---|
+| Python | Backend development |
+| FastAPI | Backend API |
+| Streamlit | Web interface |
+| ChromaDB | Vector database |
+| Sentence Transformers | Text embeddings |
+| BM25 | Keyword-based retrieval |
+| Groq | LLM integration |
+| MCP | AI tool integration |
+| SQLite | Structured data storage |
+| Git & GitHub | Version control |
+
+---
+
+## 3. Project Architecture
+
+The application follows a modular architecture.
+
+```text
+                    USER
+                      |
+          +-----------+-----------+
+          |                       |
+      Web Interface          MCP Client
+          |                       |
+          |                    MCP Server
+          |                       |
+          +-----------+-----------+
+                      |
+                 RAG Backend
+                      |
+             Document Retrieval
+                      |
+          +-----------+-----------+
+          |                       |
+      Vector Search           BM25 Search
+          |                       |
+          +-----------+-----------+
+                      |
+               Relevant Chunks
+                      |
+                LLM Processing
+                      |
+             Answer with Sources
+                      |
+                    USER
 ```
-*(Automatically checks Python 3.10+ & Node.js, creates `.env` from `.env.example` and a local `.venv`, installs backend & frontend dependencies, builds `frontend/dist`, seeds & evaluates the sample corpus, and launches FastAPI at `http://127.0.0.1:8000`.)*
 
-If Windows blocks script execution, run:
-```powershell
-powershell -ExecutionPolicy Bypass -File .\start.ps1
+### How the Project Works
+
+1. The user uploads a document.
+2. The backend extracts the document text.
+3. The text is divided into smaller chunks.
+4. Embeddings are generated for the chunks.
+5. The chunks and their metadata are stored.
+6. When the user asks a question, the system searches for relevant chunks.
+7. The retrieved information is passed to the language model.
+8. The assistant generates an answer based on the retrieved information.
+9. The answer includes source references wherever applicable.
+
+---
+
+## 4. Supported Document Formats
+
+The application is designed to process multiple document formats, including:
+
+- PDF
+- DOCX
+- TXT
+- Markdown
+- HTML
+
+---
+
+## 5. Project Structure
+
+```text
+Tekdi_Rag/
+│
+├── backend/
+│   ├── main.py
+│   ├── rag_engine.py
+│   ├── document_processor.py
+│   ├── vector_store.py
+│   ├── skill_manager.py
+│   └── test_skills.py
+│
+├── frontend/
+│   └── Streamlit application files
+│
+├── skills/
+│   ├── executive-summarizer/
+│   ├── hr-policy/
+│   ├── mcp-use/
+│   └── technical-explainer/
+│
+├── data/
+│   └── Sample documents
+│
+├── requirements.txt
+├── .env.example
+├── .gitignore
+└── README.md
 ```
 
-### Option B: Local Script (macOS / Linux)
+*Note: The structure above describes the main project areas. Actual filenames and folders may differ depending on the final implementation.*
+
+---
+
+## 6. Installation and Setup
+
+### Step 1: Clone the Repository
+
 ```bash
-cp .env.example .env
-sh start.sh
+git clone https://github.com/mahindrakarvaishnavi05-bit/Tekdi_Archive.git
 ```
 
-### Option C: Docker Compose
-```bash
-docker compose up --build
-```
-- Web Chat UI: `http://127.0.0.1:8000` (serves the built React + Vite + Tailwind app from `frontend/dist`)
-- Optional React Dev Server (hot reload): `cd frontend && npm run dev` (`http://127.0.0.1:5173`, proxied to `:8000`)
-- Swagger / OpenAPI Docs: `http://127.0.0.1:8000/docs`
-- Streamable HTTP MCP Endpoint: `http://127.0.0.1:8000/mcp` (and standalone on port `8001` via Docker Compose)
-
----
-
-## Running Tests & Evaluation Harness
+### Step 2: Open the Project Folder
 
 ```bash
-# Unit & integration tests (11/11 tests: chunking, PDF/DOCX/HTML parsing, incremental indexing, RRF, hot-reload skills, refusal, MCP, FastAPI)
-python -m unittest discover -s tests -v
-# or with pytest:
-pytest -v
-
-# One-command evaluation harness & ablation table
-python sample_data/generate_sample_docs.py
-python -m app.eval.run_eval
+cd Tekdi_Archive
 ```
 
-### Latest Verified Ablation Results (`sample_data/eval_questions.json`, 13 questions, `top_k=5`)
+### Step 3: Create a Virtual Environment
 
-| Mode | Recall@K | MRR | Correctness | Faithfulness | Citation Acc | Refusal Rate | p50 (ms) | p95 (ms) | Avg Cost ($) |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `dense` | 1.000 | 1.000 | 0.800 | 0.991 | 0.800 | 1.000 | 16.2 | 17.7 | 0.000000 |
-| `hybrid` | 1.000 | 1.000 | 0.950 | 0.991 | 1.000 | 1.000 | 15.4 | 17.6 | 0.000000 |
-| `hybrid_rerank` | 1.000 | 1.000 | 1.000 | 0.991 | 1.000 | 1.000 | 16.3 | 18.0 | 0.000000 |
-
----
-
-## Configuration Reference
-
-All settings live in `config.yaml`, with secrets and provider overrides read from `.env` (never committed):
-
-| Setting | Default | Description |
-|---|---|---|
-| `ingestion.chunk_size` | `800` | Structure-aware chunk target size in characters (~180–200 tokens) |
-| `ingestion.chunk_overlap` | `140` | Overlap (~17.5%) preserving cross-chunk context |
-| `ingestion.preserve_tables` | `true` | Keeps Markdown/extracted tables intact up to `1800` chars |
-| `retrieval.rrf_k` | `60` | Reciprocal Rank Fusion smoothing constant |
-| `retrieval.dense_weight` / `bm25_weight` | `0.55 / 0.45` | Relative rank weights for hybrid fusion |
-| `retrieval.embedding_provider` | `local_tfidf_hash` | `local_tfidf_hash`, `sentence_transformers`, `openai`, `ollama` |
-| `retrieval.reranker_provider` | `hybrid_local` | `hybrid_local`, `cross_encoder` (`BAAI/bge-reranker-base`), or `cohere` |
-| `retrieval.min_evidence_score` | `0.26` | Calibrated grounding refusal threshold |
-| `generation.provider` | `local_extractive` | `local_extractive`, `openai`, `anthropic`, `gemini`, `ollama` |
-| `MCP_AUTH_TOKEN` (`.env`) | `change-me-local-dev-token` | Bearer token guarding HTTP `/mcp` and `ingest_document` |
-
----
-
-## MCP Client Configuration Snippets
-
-### Claude Desktop (`claude_desktop_config.json`, stdio)
-```json
-{
-  "mcpServers": {
-    "tekdi-rag-mcp": {
-      "command": "python",
-      "args": ["-m", "app.mcp_server.server", "--transport", "stdio"],
-      "cwd": "E:/Tekdi Courses/Demo Project",
-      "env": {
-        "MCP_AUTH_TOKEN": "change-me-local-dev-token"
-      }
-    }
-  }
-}
-```
-
-### Cursor (Streamable HTTP + Bearer Auth)
-```json
-{
-  "mcpServers": {
-    "tekdi-rag-mcp-http": {
-      "url": "http://127.0.0.1:8000/mcp",
-      "headers": {
-        "Authorization": "Bearer change-me-local-dev-token"
-      }
-    }
-  }
-}
-```
-
-### VS Code MCP (`.vscode/mcp.json`, stdio)
-```json
-{
-  "servers": {
-    "tekdi-rag-mcp": {
-      "type": "stdio",
-      "command": "python",
-      "args": ["-m", "app.mcp_server.server", "--transport", "stdio"]
-    }
-  }
-}
-```
-
-### MCP Inspector CLI
 ```bash
-npx @modelcontextprotocol/inspector python -m app.mcp_server.server --transport stdio
+python -m venv venv
 ```
 
+### Step 4: Activate the Environment
+
+**Windows:**
+
+```bash
+venv\Scripts\activate
+```
+
+**macOS/Linux:**
+
+```bash
+source venv/bin/activate
+```
+
+### Step 5: Install Dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### Step 6: Configure Environment Variables
+
+Create a `.env` file in the project root and add the required API configuration.
+
+Example:
+
+```env
+GROQ_API_KEY=your_groq_api_key
+```
+
+Do not upload your actual API key or `.env` file to GitHub.
+
+### Step 7: Run the Application
+
+For the Streamlit interface:
+
+```bash
+streamlit run frontend/app.py
+```
+
+For the FastAPI backend, if the entry point is `backend.main`:
+
+```bash
+uvicorn backend.main:app --reload
+```
+
+Use the actual entry-point filenames configured in your project.
+
 ---
 
-## Skills Included
+## 7. RAG Implementation
 
-| Skill | Location | Purpose |
-|---|---|---|
-| `policy-qa` | `skills/policy-qa/SKILL.md` | Strict policy citations, numeric thresholds, refusal discipline |
-| `tech-spec-explainer` | `skills/tech-spec-explainer/SKILL.md` | Architecture, API endpoints, parameter defaults, error handling |
-| `executive-summariser` | `skills/executive-summariser/SKILL.md` | Bottom-line-up-front brief, KPIs, milestones, risks |
-| `rag-mcp-assistant` (companion) | `companion_skill/rag-mcp-assistant/SKILL.md` | Guides external agents on `search_documents` vs `ask`, citations, and stopping rules |
+RAG stands for Retrieval-Augmented Generation.
+
+It combines document retrieval with AI-generated answers.
+
+### Main Steps
+
+**1. Document Ingestion**
+
+Uploaded documents are read and their text is extracted.
+
+**2. Text Chunking**
+
+Large documents are divided into smaller pieces to make searching easier.
+
+**3. Embedding Generation**
+
+Text chunks are converted into numerical representations called embeddings.
+
+**4. Vector Storage**
+
+Embeddings and document information are stored in ChromaDB.
+
+**5. Retrieval**
+
+When a user asks a question, the system searches for relevant document chunks.
+
+**6. Answer Generation**
+
+The language model uses the retrieved information to generate an answer.
+
+**7. Source References**
+
+The assistant provides source information to help users identify where the answer came from.
 
 ---
 
-## Mandatory Documentation
+## 8. Document Collections
 
-- [Document 1 — Solution Architecture & Technical Design](docs/01_solution_architecture_and_design.md)
-- [Document 2 — AI Tools Utilization & Justification Report](docs/02_ai_tools_utilization_report.md)
-- [Document 3 — Testing & Evaluation Report](docs/03_testing_and_evaluation_report.md)
-- [API & MCP Documentation](docs/04_api_and_mcp_documentation.md)
+The application supports separate collections for organizing documents.
+
+Example collections:
+
+- Finance
+- HR_Policies
+- Technical_Documentation
+- company_documents
+
+Collections help organize documents by category and make retrieval more manageable.
 
 ---
 
-## Known Limitations
+## 9. AI Skills System
 
-- The default offline `local_tfidf_hash` embedder and `local_extractive` LLM enable zero-key reproducibility and ultra-low latency (~25 ms), but switching to `sentence_transformers` (`BAAI/bge-m3`), `cross_encoder` (`BAAI/bge-reranker-base`), and a hosted/Ollama LLM will improve paraphrased semantic recall on large corpora.
-- Image-only scanned PDFs without embedded text require OCR or a vision model (listed as an optional stretch goal).
-- Single-node SQLite vector scan is fast up to ~5,000–10,000 chunks (1,000+ pages); multi-tenant enterprise scale should migrate the vector layer to Qdrant or pgvector.
+The Skills System allows the assistant to perform different tasks based on the selected skill.
+
+Each skill has its own `SKILL.md` file containing instructions.
+
+### Included Skills
+
+| Skill | Purpose |
+|---|---|
+| Executive Summarizer | Creates short summaries of information |
+| HR Policy | Answers HR-related questions using policy documents |
+| MCP Use | Provides guidance for MCP-related tasks |
+| Technical Explainer | Explains technical concepts in simple language |
+
+### How Skills Work
+
+1. The user selects a skill.
+2. The Skill Manager loads the corresponding instructions.
+3. The instructions customize the assistant's behaviour.
+4. The assistant processes the question using the selected skill.
+5. The response follows the selected skill's instructions.
+
+This makes the assistant configurable without modifying the main RAG logic.
+
+---
+
+## 10. MCP Integration
+
+MCP stands for Model Context Protocol.
+
+It allows AI applications to communicate with external tools and resources through a standardized protocol.
+
+The project includes MCP integration to expose RAG functionality to compatible AI clients.
+
+### Main MCP Capabilities
+
+- Search documents.
+- Ask questions.
+- List available collections.
+- List available skills.
+
+The MCP server makes it possible for compatible clients to access the document assistant's functionality.
+
+---
+
+## 11. Testing
+
+The project includes testing for important application components.
+
+To run the skill-related test:
+
+```bash
+python backend/test_skills.py
+```
+
+The test checks the available AI skills.
+
+### Example Test Output
+
+```text
+========================================
+AVAILABLE AI SKILLS
+========================================
+
+- executive-summarizer
+- hr-policy
+- mcp-use
+- technical-explainer
+
+TEST COMPLETED
+```
+
+Additional tests can be added for document ingestion, retrieval, API endpoints, and answer generation.
+
+---
+
+## 12. Example Use Case
+
+Consider an HR policy document containing the company's annual leave information.
+
+A user asks:
+
+**Question:** How many annual leave days are available?
+
+**Assistant:** According to the uploaded HR policy document, employees receive 20 annual leave days.
+
+**Source:** HR policy document.
+
+If the user asks a question that is not covered by the uploaded documents, the assistant should avoid making up an answer.
+
+---
+
+## 13. Limitations
+
+- Answer quality depends on the quality of uploaded documents.
+- Incorrect or incomplete documents can affect retrieval results.
+- Large documents may require additional processing time.
+- AI-generated responses may not always be perfect.
+- API-based LLM functionality requires the relevant API configuration.
+- The project is a demonstration and can be extended for production use.
+
+---
+
+## 14. Future Improvements
+
+Possible improvements include:
+
+- User authentication and role-based access.
+- Support for additional document formats.
+- Improved document retrieval and ranking.
+- More advanced evaluation metrics.
+- Better document management.
+- Additional AI skills.
+- Production-ready database and deployment.
+- More MCP-compatible client integrations.
+
+---
+
+## 15. Learning Outcomes
+
+Through this project, I explored:
+
+- How Retrieval-Augmented Generation works.
+- Document processing and text chunking.
+- Vector databases and embeddings.
+- Semantic and keyword-based search.
+- Backend development using Python.
+- Building an interface for an AI application.
+- Creating configurable AI skills.
+- Understanding MCP integration.
+- Testing and debugging a modular application.
+
+
+
